@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#12261a">
+<title>Letter Grove — a word-garden harvest game</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="hud-title">
+      <h1>Letter Grove</h1>
+      <p class="hud-sub">Harvest words before they rot</p>
+    </div>
+    <div class="hud-stats" role="status" aria-live="polite">
+      <div class="stat"><span class="stat-label">Level</span><span class="stat-value" id="hud-level">1 / 5</span></div>
+      <div class="stat"><span class="stat-label">Score</span><span class="stat-value" id="hud-score">0</span></div>
+      <div class="stat"><span class="stat-label">Target</span><span class="stat-value" id="hud-target">120</span></div>
+      <div class="stat"><span class="stat-label">Streak</span><span class="stat-value" id="hud-streak">×1</span></div>
+      <div class="stat"><span class="stat-label">Blooms</span><span class="stat-value" id="hud-blooms">✿ 0 / 3</span></div>
+      <div class="stat"><span class="stat-label">Best</span><span class="stat-value" id="hud-best">0</span></div>
+    </div>
+    <div class="hud-timer">
+      <div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>
+      <span class="timer-text" id="timer-text">90s</span>
+    </div>
+  </header>
+
+  <main id="board-wrap">
+    <section id="garden" aria-label="Letter garden grid"></section>
+
+    <aside id="side">
+      <div id="word-tray" aria-live="polite">
+        <label for="current-word">Your word</label>
+        <div id="current-word" aria-label="Current word">—</div>
+        <div id="word-points">Pick letters to begin</div>
+      </div>
+      <div id="feedback" role="status" aria-live="polite">Click tiles or type letters to grow a word.</div>
+      <div class="side-buttons">
+        <button id="btn-submit" type="button" aria-label="Harvest the current word">Harvest ⏎</button>
+        <button id="btn-clear" type="button" aria-label="Clear the current word">Clear ⌫</button>
+        <button id="btn-howto" type="button" aria-label="Show how to play">How to play ?</button>
+        <button id="btn-restart" type="button" aria-label="Restart the game">Restart R</button>
+      </div>
+      <div id="found-box">
+        <h2>Harvested words</h2>
+        <ol id="found-list"></ol>
+        <p id="found-empty">No words harvested yet.</p>
+      </div>
+      <div id="legend">
+        <h2>Garden guide</h2>
+        <ul>
+          <li><span class="swatch sprout"></span> Sprout — fresh letter, normal points</li>
+          <li><span class="swatch ripe"></span> Ripe — golden, double points</li>
+          <li><span class="swatch overripe"></span> Overripe — harvest now, it rots next</li>
+          <li><span class="swatch weed"></span> Weed — rotten tile, blocks the bed</li>
+        </ul>
+        <p>Harvest beside a weed to clear it — or wait, and it composts back into a fresh sprout. A 5+ letter word plants a bloom; 3 blooms clear every weed and pay +100.</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer id="controls-hint">
+    <span><strong>Mouse:</strong> click tiles in a chain (neighbours, incl. diagonals)</span>
+    <span><strong>Keyboard:</strong> type letters · <strong>Enter</strong> harvest · <strong>Backspace</strong> undo a letter · <strong>Esc</strong> clear · <strong>P</strong> pause</span>
+  </footer>
+
+  <div id="overlay" hidden>
+    <div id="overlay-card" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+      <h2 id="overlay-title"></h2>
+      <div id="overlay-body"></div>
+      <div id="overlay-buttons"></div>
+    </div>
+  </div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
