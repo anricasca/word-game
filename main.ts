@@ -1,12 +1,12 @@
-// Letter Grove: a word-garden harvest game (Node 22, standard library only). The game is this
-// directory's game/ folder, plain static files a desktop browser loads offline (game/index.html
-// and its ES modules, no library and no network request), and the program hands it in. It copies
-// game/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
-// summary the judge reads, with the vendored make.fun library. Letter Grove: letter tiles sprout
-// in a 7x7 garden, ripen for double points, then rot into weeds; the player chains adjacent
-// letters into words to harvest them before they rot, across 5 levels with rising targets.
-// Put your 3 or 4 PNG or JPEG screenshots in screenshots/ (the first by name is the cover) and
-// run it.
+// Letter Grove v2 — a make.fun word-game entry (Node 22, standard library only): the game is this
+// directory's game/ folder, plain static files a desktop browser loads offline (game/index.html and
+// its ES modules, no library and no network request), and the program hands it in. It copies game/
+// and screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
+// judge reads, with the vendored make.fun library. Letter Grove: chain touching letters into real
+// words in a 7x7 garden bed before they ripen and rot into weeds — 5,312-word dictionary, 10 levels
+// with frozen tiles, golden rows, weed storms and mirror tiles, a 60-second Blitz mode, a Daily Seed
+// challenge, earned power-ups, combo chains, achievements and stats. Put the 3 screenshots in
+// screenshots/ (the first by name is the cover) and run it.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

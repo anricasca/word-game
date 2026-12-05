@@ -1,39 +1,92 @@
-// The dictionary: the word set the harvest check accepts, and letter scoring.
-import { LETTER_POINTS, MAX_WORD, MIN_WORD } from './config.js';
+// Letter Grove v2 — the dictionary.
+// A trie over the curated word list: fast prefix checks for the autopilot's
+// word search, exact checks for play, and pattern matching so a mirror tile
+// (a wildcard) can stand for any letter in a word.
+
 import { WORDS } from './words.js';
 
-/** Only words the game can actually ask for: 3 to 8 letters, lower case. */
-export const DICTIONARY = new Set(WORDS.filter((word) => word.length >= MIN_WORD && word.length <= MAX_WORD));
-
-/** True when `word` is a real Grove word (3–8 letters, in the dictionary). */
-export function isWord(word) {
-  return word.length >= MIN_WORD && word.length <= MAX_WORD && DICTIONARY.has(word.toLowerCase());
-}
-
-/** The point value of one letter tile. */
-export function letterPoints(letter) {
-  return LETTER_POINTS[letter] ?? 1;
-}
-
-/**
- * Score a harvested word. Ripe tiles pay double; longer words earn a length bonus;
- * a streak multiplies the whole harvest.
- */
-export function scoreWord(word, tiles, streak) {
-  const letters = word.toUpperCase().split('');
-  let base = 0;
-  for (let index = 0; index < letters.length; index += 1) {
-    const tile = tiles[index];
-    base += letterPoints(letters[index]) * (tile && tile.stage === 'ripe' ? 2 : 1);
+class TrieNode {
+  constructor() {
+    this.children = new Map();
+    this.word = false;
   }
-  const lengthBonus = word.length >= 6 ? 2 : word.length === 5 ? 1.5 : word.length === 4 ? 1.25 : 1;
-  const streakMultiplier = 1 + 0.25 * Math.min(streak, 8);
-  // Words pay double their letter sum: a 3-letter word is worth ~10 points, so a
-  // level-1 target of 120 is a dozen honest harvests inside 90 seconds.
-  return Math.round(base * lengthBonus * streakMultiplier * 2);
 }
 
-/** How many words the Grove knows, for the how-to-play screen. */
-export function dictionarySize() {
-  return DICTIONARY.size;
+function insert(root, word) {
+  let node = root;
+  for (const ch of word) {
+    let next = node.children.get(ch);
+    if (!next) {
+      next = new TrieNode();
+      node.children.set(ch, next);
+    }
+    node = next;
+  }
+  node.word = true;
 }
+
+/** Build a dictionary from a list of lowercase words. */
+export function buildDictionary(list) {
+  const root = new TrieNode();
+  const set = new Set();
+  for (const raw of list) {
+    const word = raw.toLowerCase();
+    if (word.length < 3 || word.length > 9) continue;
+    if (!/^[a-z]+$/.test(word)) continue;
+    if (set.has(word)) continue;
+    set.add(word);
+    insert(root, word);
+  }
+  return {
+    root,
+    count: set.size,
+
+    /** Is this an exact dictionary word? */
+    has(word) {
+      return set.has(word.toLowerCase());
+    },
+
+    /** Could this prefix start a dictionary word? */
+    hasPrefix(prefix) {
+      let node = root;
+      for (const ch of prefix.toLowerCase()) {
+        node = node.children.get(ch);
+        if (!node) return false;
+      }
+      return true;
+    },
+
+    /**
+     * Words matching a pattern of letters and wildcards (null = mirror tile):
+     * same length, fixed letters equal. At most 20 matches, first found wins.
+     */
+    wordsMatching(pattern) {
+      const out = [];
+      const walk = (node, i, acc) => {
+        if (out.length >= 20) return;
+        if (i === pattern.length) {
+          if (node.word) out.push(acc);
+          return;
+        }
+        const fixed = pattern[i];
+        if (fixed) {
+          const next = node.children.get(fixed);
+          if (next) walk(next, i + 1, acc + fixed);
+        } else {
+          for (const [ch, next] of node.children) {
+            walk(next, i + 1, acc + ch);
+            if (out.length >= 20) return;
+          }
+        }
+      };
+      walk(root, 0, '');
+      return out;
+    },
+  };
+}
+
+/** The game's dictionary: every curated word, 3–9 letters. */
+export const DICTIONARY = buildDictionary(WORDS.split(' '));
+
+/** How many words the dictionary holds. */
+export const WORD_COUNT = DICTIONARY.count;

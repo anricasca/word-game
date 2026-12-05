@@ -1,117 +1,45 @@
-// Boot and the one loop: the garden ages in fixed ticks, the clock counts down, and
-// the renderer paints what is there. The game moves between six screens: title,
-// play, paused, round end, game over and victory.
-//
-// ?seed=N fixes the garden. ?shot=start|play|end (with &seed=N) stages that scene
-// instead of running the loop, paints it twice and sets window.__shotReady.
-import { BEST_KEY } from './config.js';
-import { createRandom } from './random.js';
-import { createGame, SCREEN_GAME_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_ROUND_END, SCREEN_TITLE, SCREEN_VICTORY } from './game.js';
+// Letter Grove v2 — boot.
+// Builds the game, the renderer and the input, then runs the clock: each
+// animation frame advances the game by the real time that passed (capped so
+// a background tab cannot fast-forward the garden).
+
+import { GroveGame } from './game.js';
 import { createRenderer } from './render.js';
-import { createInput } from './input.js';
+import { bindInput } from './input.js';
 import { stageShot } from './shots.js';
 
+const game = new GroveGame();
+const renderer = createRenderer(game);
+bindInput(game, renderer);
+
 const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
+const seedParam = Number(params.get('seed') || '');
+if (Number.isInteger(seedParam) && seedParam > 0) game.defaultSeed = seedParam;
 
-const game = createGame(createRandom(seed));
-const status = document.getElementById('status');
+const shot = stageShot(game, renderer);
+if (!shot && params.get('daily') === '1') game.startDaily();
+if (!shot) renderer.renderAll();
 
-function readBest() {
-  try {
-    return Number.parseInt(window.localStorage.getItem(BEST_KEY) ?? '0', 10) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-function saveBest(value) {
-  try {
-    window.localStorage.setItem(BEST_KEY, String(value));
-  } catch {
-    // Storage can be off (private windows): the best score then lasts this visit only.
-  }
-}
-
-game.state.best = readBest();
-
-const renderer = createRenderer(game, {
-  onTile(tile) {
-    game.selectTile(tile);
-  },
-  onStart() {
-    game.start();
-    status.textContent = 'Playing. Harvest words to reach the target.';
-  },
-  onNextLevel() {
-    game.nextLevel();
-  },
-  onRestart() {
-    game.start();
-  },
-  onResume() {
-    game.resume();
-  },
-  onHowTo() {
-    if (game.state.screen === SCREEN_PLAY) game.pause();
-    renderer.showHowTo();
-  },
-});
-
-createInput(game, {
-  onConfirm() {
-    if (game.state.screen === SCREEN_TITLE || game.state.screen === SCREEN_GAME_OVER || game.state.screen === SCREEN_VICTORY) game.start();
-  },
-  onNextLevel() {
-    if (game.state.screen === SCREEN_ROUND_END) game.nextLevel();
-  },
-  onRestart() {
-    game.start();
-  },
-  onResume() {
-    game.resume();
-  },
-  onHowTo() {
-    if (game.state.screen === SCREEN_PLAY) game.pause();
-    renderer.showHowTo();
-  },
-});
-
-function runShot(name) {
-  const scene = stageShot(name, game);
+if (shot) {
+  // Screenshot mode (mirrors v1 runShot): paint twice, then signal readiness.
+  // The live clock loop is skipped so the staged frame stays frozen.
+  window.__shotErrors = [];
   let painted = 0;
-  function paint() {
-    renderer.draw();
+  const paint = () => {
+    renderer.renderAll();
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
-  }
+  };
   requestAnimationFrame(paint);
-}
-
-function runGame() {
+} else {
   let last = performance.now();
-  let lastBest = game.state.best;
   function frame(now) {
-    requestAnimationFrame(frame);
-    const dt = Math.min(now - last, 250);
+    const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
-    if (game.state.screen === SCREEN_PLAY) game.tick(dt);
-    if (game.state.score > lastBest) {
-      lastBest = game.state.score;
-      game.state.best = lastBest;
-      saveBest(lastBest);
-    }
-    renderer.draw();
+    if (game.screen === 'playing') game.tick(dt);
+    requestAnimationFrame(frame);
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.state.screen === SCREEN_PLAY) game.pause();
-  });
-  status.textContent = 'Letter Grove. Press Enter or click Start harvesting to begin.';
   requestAnimationFrame(frame);
 }
-
-if (shot) runShot(shot);
-else runGame();
+renderer.frame();

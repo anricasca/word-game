@@ -9,74 +9,212 @@
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div id="app">
-  <header id="hud">
-    <div class="hud-title">
-      <h1>Letter Grove</h1>
-      <p class="hud-sub">Harvest words before they rot</p>
-    </div>
-    <div class="hud-stats" role="status" aria-live="polite">
-      <div class="stat"><span class="stat-label">Level</span><span class="stat-value" id="hud-level">1 / 5</span></div>
-      <div class="stat"><span class="stat-label">Score</span><span class="stat-value" id="hud-score">0</span></div>
-      <div class="stat"><span class="stat-label">Target</span><span class="stat-value" id="hud-target">120</span></div>
-      <div class="stat"><span class="stat-label">Streak</span><span class="stat-value" id="hud-streak">×1</span></div>
-      <div class="stat"><span class="stat-label">Blooms</span><span class="stat-value" id="hud-blooms">✿ 0 / 3</span></div>
-      <div class="stat"><span class="stat-label">Best</span><span class="stat-value" id="hud-best">0</span></div>
-    </div>
-    <div class="hud-timer">
-      <div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>
-      <span class="timer-text" id="timer-text">90s</span>
-    </div>
-  </header>
+<a class="skip-link" href="#board">Skip to garden bed</a>
+<p id="status" class="visually-hidden" role="status" aria-live="polite"></p>
 
-  <main id="board-wrap">
-    <section id="garden" aria-label="Letter garden grid"></section>
+<header class="hud">
+  <div class="brand">
+    <h1>Letter Grove</h1>
+    <p class="tagline">Chain words before they ripen &amp; rot</p>
+  </div>
+  <dl class="hud-stats">
+    <div><dt>Mode</dt><dd id="hud-mode">Classic</dd></div>
+    <div><dt>Level</dt><dd id="hud-level">1 · Spring Bed</dd></div>
+    <div><dt>Score</dt><dd id="hud-score">0</dd></div>
+    <div><dt>Target</dt><dd id="hud-target">120</dd></div>
+    <div><dt>Combo</dt><dd id="hud-combo">×1</dd></div>
+    <div><dt>Blooms</dt><dd id="hud-blooms">0 / 3</dd></div>
+    <div><dt>Best</dt><dd id="hud-best">0</dd></div>
+  </dl>
+  <div class="timer" role="timer" aria-label="Time left">
+    <div class="timer-bar" id="timer-bar"></div>
+    <span class="timer-text" id="timer-text">90s</span>
+  </div>
+  <button id="btn-pause" class="btn btn-small" type="button" aria-label="Pause game">Pause</button>
+</header>
 
-    <aside id="side">
-      <div id="word-tray" aria-live="polite">
-        <label for="current-word">Your word</label>
-        <div id="current-word" aria-label="Current word">—</div>
-        <div id="word-points">Pick letters to begin</div>
+<main class="layout">
+  <section class="board-wrap" aria-label="Garden bed">
+    <div id="board" class="board" role="grid" aria-label="Garden bed, 7 by 7 tiles"></div>
+    <div class="tray-row">
+      <div class="tray" aria-label="Word you are building">
+        <span class="tray-label">Word</span>
+        <span id="tray-word" class="tray-word">—</span>
       </div>
-      <div id="feedback" role="status" aria-live="polite">Click tiles or type letters to grow a word.</div>
-      <div class="side-buttons">
-        <button id="btn-submit" type="button" aria-label="Harvest the current word">Harvest ⏎</button>
-        <button id="btn-clear" type="button" aria-label="Clear the current word">Clear ⌫</button>
-        <button id="btn-howto" type="button" aria-label="Show how to play">How to play ?</button>
-        <button id="btn-restart" type="button" aria-label="Restart the game">Restart R</button>
-      </div>
-      <div id="found-box">
-        <h2>Harvested words</h2>
-        <ol id="found-list"></ol>
-        <p id="found-empty">No words harvested yet.</p>
-      </div>
-      <div id="legend">
-        <h2>Garden guide</h2>
-        <ul>
-          <li><span class="swatch sprout"></span> Sprout — fresh letter, normal points</li>
-          <li><span class="swatch ripe"></span> Ripe — golden, double points</li>
-          <li><span class="swatch overripe"></span> Overripe — harvest now, it rots next</li>
-          <li><span class="swatch weed"></span> Weed — rotten tile, blocks the bed</li>
+      <button id="btn-harvest" class="btn btn-primary" type="button">Harvest word</button>
+      <button id="btn-clear" class="btn" type="button">Clear</button>
+    </div>
+    <p id="feedback" class="feedback" aria-live="polite"></p>
+    <p id="freeze-note" class="freeze-note" hidden>Rot is frozen — <span id="freeze-secs">0</span>s left</p>
+  </section>
+
+  <aside class="side" aria-label="Garden tools and harvest">
+    <section class="panel powerups" aria-label="Power-ups">
+      <h2>Power-ups <span class="hint">— earned by play, paid in blooms</span></h2>
+      <button id="pu-clear" class="btn btn-power" type="button" data-powerup="clearWeeds">
+        <span class="pu-name">Clear Weeds</span>
+        <span class="pu-cost">2 blooms</span>
+        <span class="pu-text">Compost every weed into fresh sprouts.</span>
+      </button>
+      <button id="pu-freeze" class="btn btn-power" type="button" data-powerup="freezeRot">
+        <span class="pu-name">Freeze Rot</span>
+        <span class="pu-cost">2 blooms</span>
+        <span class="pu-text">Nothing ripens or rots for 12 seconds.</span>
+      </button>
+      <button id="pu-shuffle" class="btn btn-power" type="button" data-powerup="shuffle">
+        <span class="pu-name">Shuffle Bed</span>
+        <span class="pu-cost">1 bloom</span>
+        <span class="pu-text">Re-sprout every letter in the bed.</span>
+      </button>
+    </section>
+
+    <section class="panel harvested" aria-label="Harvested words">
+      <h2>Harvested <span id="harvested-count" class="hint">0 words</span></h2>
+      <ol id="harvested-list" class="harvested-list"></ol>
+      <p id="harvested-empty" class="empty">No words yet — chain touching letters and harvest.</p>
+    </section>
+
+    <section class="panel mini-stats" aria-label="Run statistics">
+      <h2>This run</h2>
+      <dl class="mini-grid">
+        <div><dt>Words</dt><dd id="mini-words">0</dd></div>
+        <div><dt>Longest</dt><dd id="mini-longest">—</dd></div>
+        <div><dt>Best combo</dt><dd id="mini-combo">×1</dd></div>
+        <div><dt>Dictionary</dt><dd>5,312 words</dd></div>
+      </dl>
+    </section>
+  </aside>
+</main>
+
+<!-- Title + how to play -->
+<div id="ov-title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+  <div class="overlay-card title-card">
+    <h2 id="title-heading">Letter Grove</h2>
+    <p class="subtitle">A word garden where letters ripen — and rot.</p>
+    <div class="title-cols">
+      <section aria-label="How to play">
+        <h3>How to play</h3>
+        <ul class="rules">
+          <li>Click touching tiles — or type letters — to chain a word, then Harvest.</li>
+          <li>Letters sprout, ripen to <strong>×2</strong>, then rot into weeds that block the bed.</li>
+          <li>Harvest beside a weed to clear it. Weeds compost back into sprouts.</li>
+          <li>A <strong>5+ letter word</strong> plants a bloom; <strong>3 blooms</strong> compost every weed, +100.</li>
+          <li>Words sharing a letter with the last word build a <strong>combo up to ×4</strong>.</li>
+          <li><strong>Frozen tiles</strong> thaw when you harvest beside them. <strong>Mirror tiles ✦</strong> stand for any letter. A <strong>golden row</strong> pays ×3.</li>
+          <li>10 levels, each with a target and a timer. Finish level 10 to win the grove.</li>
         </ul>
-        <p>Harvest beside a weed to clear it — or wait, and it composts back into a fresh sprout. A 5+ letter word plants a bloom; 3 blooms clear every weed and pay +100.</p>
-      </div>
-    </aside>
-  </main>
-
-  <footer id="controls-hint">
-    <span><strong>Mouse:</strong> click tiles in a chain (neighbours, incl. diagonals)</span>
-    <span><strong>Keyboard:</strong> type letters · <strong>Enter</strong> harvest · <strong>Backspace</strong> undo a letter · <strong>Esc</strong> clear · <strong>P</strong> pause</span>
-  </footer>
-
-  <div id="overlay" hidden>
-    <div id="overlay-card" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
-      <h2 id="overlay-title"></h2>
-      <div id="overlay-body"></div>
-      <div id="overlay-buttons"></div>
+      </section>
+      <section aria-label="Modes and power-ups">
+        <h3>Modes &amp; power-ups</h3>
+        <ul class="rules">
+          <li><strong>Classic</strong> — 10 levels, targets 120 → 2,000, new twists every band.</li>
+          <li><strong>Blitz</strong> — 60 seconds, chase the milestone ladder.</li>
+          <li><strong>Daily Seed</strong> — one board a day, the same for everyone.</li>
+          <li><strong>Clear Weeds</strong> (2 blooms), <strong>Freeze Rot</strong> (2), <strong>Shuffle Bed</strong> (1).</li>
+          <li>Weed storms strike from level 4 — keep harvesting to stay ahead.</li>
+          <li>5,312-word dictionary, 3–9 letters. Best scores and achievements are kept on this device.</li>
+        </ul>
+        <div class="mode-buttons">
+          <button id="btn-classic" class="btn btn-primary" type="button">Play Classic</button>
+          <button id="btn-blitz" class="btn" type="button">Blitz · 60s</button>
+          <button id="btn-daily" class="btn" type="button">Daily Seed</button>
+        </div>
+        <div class="mode-buttons">
+          <button id="btn-achievements" class="btn btn-small" type="button">Achievements</button>
+          <button id="btn-stats" class="btn btn-small" type="button">Stats</button>
+        </div>
+        <p id="title-best" class="title-best"></p>
+      </section>
     </div>
   </div>
 </div>
-<p id="status" role="status" aria-live="polite"></p>
+
+<!-- Achievements -->
+<div id="ov-achievements" class="overlay" role="dialog" aria-modal="true" aria-labelledby="ach-heading" hidden>
+  <div class="overlay-card">
+    <h2 id="ach-heading">Achievements</h2>
+    <ul id="ach-list" class="ach-list"></ul>
+    <div class="overlay-actions">
+      <button id="btn-ach-back" class="btn btn-primary" type="button">Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- Stats -->
+<div id="ov-stats" class="overlay" role="dialog" aria-modal="true" aria-labelledby="stats-heading" hidden>
+  <div class="overlay-card">
+    <h2 id="stats-heading">Garden stats</h2>
+    <dl id="stats-list" class="stats-grid"></dl>
+    <div class="overlay-actions">
+      <button id="btn-stats-back" class="btn btn-primary" type="button">Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- Paused -->
+<div id="ov-pause" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pause-heading" hidden>
+  <div class="overlay-card">
+    <h2 id="pause-heading">Paused</h2>
+    <p>The garden waits — nothing ripens while you rest.</p>
+    <div class="overlay-actions">
+      <button id="btn-resume" class="btn btn-primary" type="button">Resume</button>
+      <button id="btn-quit" class="btn" type="button">Quit to title</button>
+    </div>
+  </div>
+</div>
+
+<!-- Round end -->
+<div id="ov-round" class="overlay" role="dialog" aria-modal="true" aria-labelledby="round-heading" hidden>
+  <div class="overlay-card">
+    <h2 id="round-heading">Level complete</h2>
+    <dl id="round-stats" class="stats-grid"></dl>
+    <div class="overlay-actions">
+      <button id="btn-next" class="btn btn-primary" type="button">Next level</button>
+      <button id="btn-round-title" class="btn" type="button">Title screen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Game over -->
+<div id="ov-over" class="overlay" role="dialog" aria-modal="true" aria-labelledby="over-heading" hidden>
+  <div class="overlay-card">
+    <h2 id="over-heading">Time ran out</h2>
+    <dl id="over-stats" class="stats-grid"></dl>
+    <div class="overlay-actions">
+      <button id="btn-retry" class="btn btn-primary" type="button">Retry this level</button>
+      <button id="btn-over-title" class="btn" type="button">Title screen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Victory -->
+<div id="ov-victory" class="overlay" role="dialog" aria-modal="true" aria-labelledby="victory-heading" hidden>
+  <div class="overlay-card">
+    <h2 id="victory-heading">Eternal Bloom!</h2>
+    <p>You cleared all 10 levels — the whole grove is in flower.</p>
+    <dl id="victory-stats" class="stats-grid"></dl>
+    <div class="overlay-actions">
+      <button id="btn-victory-title" class="btn btn-primary" type="button">Back to title</button>
+    </div>
+  </div>
+</div>
+
+<!-- Blitz end -->
+<div id="ov-blitz" class="overlay" role="dialog" aria-modal="true" aria-labelledby="blitz-heading" hidden>
+  <div class="overlay-card">
+    <h2 id="blitz-heading">Blitz over</h2>
+    <dl id="blitz-stats" class="stats-grid"></dl>
+    <div class="overlay-actions">
+      <button id="btn-blitz-again" class="btn btn-primary" type="button">Blitz again</button>
+      <button id="btn-blitz-title" class="btn" type="button">Title screen</button>
+    </div>
+  </div>
+</div>
+
+<footer class="foot">
+  <p>Letter Grove v2 — 5,312-word dictionary · 10 levels · Blitz · Daily Seed · deterministic <code>?seed=N</code> boards · runs offline, no network.</p>
+</footer>
+
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

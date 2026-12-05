@@ -1,238 +1,283 @@
-// The painter: DOM tiles for the garden, the HUD, and the overlay screens (title with the
-// how-to-play, paused, round end, game over, victory). Everything the judge sees is drawn here.
-import { LEVELS } from './config.js';
-import { dictionarySize, letterPoints } from './dictionary.js';
-import {
-  SCREEN_GAME_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_ROUND_END, SCREEN_TITLE, SCREEN_VICTORY,
-} from './game.js';
+// Letter Grove v2 — the renderer.
+// Reads GroveGame state and paints the DOM. Tile buttons are built once;
+// every later render only updates classes, text and the panels.
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+import { LEVELS, POWERUPS, TILE_COUNT, BOARD_SIZE } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+
+function tileLabel(index, tile, goldenRow) {
+  const row = Math.floor(index / BOARD_SIZE) + 1;
+  const col = (index % BOARD_SIZE) + 1;
+  if (tile.weed) return `Row ${row}, column ${col}: weed`;
+  if (tile.frozen) return `Row ${row}, column ${col}: letter ${tile.ch}, frozen`;
+  if (tile.mirror) return `Row ${row}, column ${col}: mirror tile, any letter`;
+  const state = tile.ripe === 1 ? 'ripe, double points' : tile.ripe === 2 ? 'overripe, rots next' : 'sprout';
+  const gold = rowOf(index) === goldenRow ? ', golden row' : '';
+  return `Row ${row}, column ${col}: letter ${tile.ch}, ${state}${gold}`;
 }
 
-export function createRenderer(game, callbacks) {
-  const garden = document.getElementById('garden');
-  const hud = {
-    level: document.getElementById('hud-level'),
-    score: document.getElementById('hud-score'),
-    target: document.getElementById('hud-target'),
-    streak: document.getElementById('hud-streak'),
-    blooms: document.getElementById('hud-blooms'),
-    best: document.getElementById('hud-best'),
-    timerFill: document.getElementById('timer-fill'),
-    timerText: document.getElementById('timer-text'),
-  };
-  const currentWord = document.getElementById('current-word');
-  const wordPoints = document.getElementById('word-points');
-  const feedback = document.getElementById('feedback');
-  const foundList = document.getElementById('found-list');
-  const foundEmpty = document.getElementById('found-empty');
-  const overlay = document.getElementById('overlay');
-  const overlayTitle = document.getElementById('overlay-title');
-  const overlayBody = document.getElementById('overlay-body');
-  const overlayButtons = document.getElementById('overlay-buttons');
-  const status = document.getElementById('status');
+function rowOf(index) {
+  return Math.floor(index / BOARD_SIZE);
+}
 
-  // One button per garden cell, built once and reused every frame.
-  const tileButtons = [];
-  for (const tile of game.board.tiles) {
-    const button = el('button', 'tile sprout');
-    button.type = 'button';
-    button.dataset.row = String(tile.row);
-    button.dataset.col = String(tile.col);
-    button.setAttribute('aria-label', `Tile row ${tile.row + 1} column ${tile.col + 1}`);
-    button.addEventListener('click', () => callbacks.onTile(tile));
-    garden.appendChild(button);
-    tileButtons.push(button);
+export function createRenderer(game) {
+  const boardEl = $('board');
+  const buttons = [];
+  for (let i = 0; i < TILE_COUNT; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tile';
+    b.dataset.index = String(i);
+    b.setAttribute('role', 'gridcell');
+    boardEl.appendChild(b);
+    buttons.push(b);
   }
 
-  let lastScreen = '';
-  let lastFound = -1;
+  let transient = null;
+  let lastVersion = -1;
   let lastFeedback = '';
 
-  function statGrid(cells) {
-    const grid = el('div', 'stat-grid');
-    for (const [value, label] of cells) {
-      const cell = el('div', 'stat-cell');
-      cell.appendChild(el('div', 'v', String(value)));
-      cell.appendChild(el('div', 'k', label));
-      grid.appendChild(cell);
+  function renderBoard() {
+    const board = game.board;
+    buttons.forEach((b, i) => {
+      const tile = board.tiles[i];
+      const classes = ['tile'];
+      if (tile.weed) classes.push('weed');
+      else if (tile.frozen) classes.push('frozen');
+      else if (tile.mirror) classes.push('mirror');
+      else if (tile.ripe === 1) classes.push('ripe');
+      else if (tile.ripe === 2) classes.push('overripe');
+      if (game.goldenRow >= 0 && rowOf(i) === game.goldenRow && !tile.weed) classes.push('golden');
+      if (game.selection.includes(i)) classes.push('selected');
+      b.className = classes.join(' ');
+      b.textContent = tile.weed ? '✿' : tile.mirror ? '✦' : tile.ch;
+      b.setAttribute('aria-label', tileLabel(i, tile, game.goldenRow));
+      b.disabled = game.screen !== 'playing';
+    });
+  }
+
+  function renderHud() {
+    let modeName = 'Classic';
+    if (game.mode === 'blitz') modeName = 'Blitz';
+    else if (game.mode === 'daily' && game.dailyDate) {
+      const [y, m, d] = game.dailyDate.split('-').map(Number);
+      modeName = `Daily · ${new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(y, m - 1, d))}`;
     }
-    return grid;
+    $('hud-mode').textContent = modeName;
+    const levelName = game.mode === 'blitz' ? '—' : `${game.level} · ${LEVELS[game.level - 1].name}`;
+    $('hud-level').textContent = levelName;
+    $('hud-score').textContent = String(game.score);
+    $('hud-target').textContent = String(game.target);
+    $('hud-combo').textContent = `×${Math.min(game.combo, 4)}`;
+    $('hud-blooms').textContent = `${game.blooms} / 3`;
+    const best = game.mode === 'blitz'
+      ? game.stats.bestBlitz
+      : game.stats.bestPerLevel[game.level] || 0;
+    $('hud-best').textContent = String(best);
+    $('btn-pause').disabled = game.screen !== 'playing' && game.screen !== 'paused';
+    $('btn-pause').textContent = game.screen === 'paused' ? 'Resume' : 'Pause';
+    $('btn-pause').setAttribute('aria-label', game.screen === 'paused' ? 'Resume game' : 'Pause game');
   }
 
-  function howToPlayBody() {
-    const wrap = el('div');
-    const twist = el('p', 'howto-twist');
-    twist.innerHTML = '<strong>The twist:</strong> your letters are alive. Tiles sprout, ripen to <strong>double points</strong>, then rot into weeds that choke the bed. Harvest a word beside a weed to clear it — and a 5+ letter word plants a bloom. Three blooms clear every weed and pay +100.';
-    wrap.appendChild(twist);
-    const rules = el('div');
-    rules.appendChild(el('h3', '', 'How to play'));
-    const list = el('ol');
-    for (const line of [
-      'Click tiles in a chain — each next tile must touch the last, diagonals count — or just type the letters.',
-      'Press Enter (or Harvest) to pick a word of 3–8 letters from the Grove dictionary.',
-      `A real word is harvested: its tiles vanish and fresh letters sprout. The dictionary holds ${dictionarySize().toLocaleString('en-US')} words.`,
-      'Beat the level target before the clock runs out, then the next bed opens — faster rot, rarer letters, bigger target.',
-      'Chain valid words without a miss to grow your streak multiplier, up to ×3.',
-    ]) list.appendChild(el('li', '', line));
-    rules.appendChild(list);
-    wrap.appendChild(rules);
-    const controls = el('div');
-    controls.appendChild(el('h3', '', 'Controls'));
-    const clist = el('ul');
-    for (const line of [
-      'Mouse: click tiles to build a word · Enter: harvest · Backspace: undo a letter · Esc: clear the word',
-      'Keyboard: type letters to pick them · P: pause · R: restart',
-      'Ripe (gold) tiles pay double. Overripe (brown) tiles rot next — harvest them now.',
-    ]) clist.appendChild(el('li', '', line));
-    controls.appendChild(clist);
-    wrap.appendChild(controls);
-    const levels = el('p');
-    levels.innerHTML = '<strong>5 levels:</strong> Spring Bed 120 · Summer Plot 220 · Autumn Row 340 · Winter Glasshouse 480 · Master Grove 650.';
-    wrap.appendChild(levels);
-    return wrap;
+  function renderTimer() {
+    const pct = game.timeMax > 0 ? Math.max(0, game.timeLeft / game.timeMax) : 0;
+    const bar = $('timer-bar');
+    bar.style.transform = `scaleX(${pct})`;
+    bar.classList.toggle('low', game.timeLeft <= 10);
+    $('timer-text').textContent = `${Math.ceil(game.timeLeft)}s`;
+    const frozen = game.rotFrozenLeft();
+    $('freeze-note').hidden = frozen <= 0;
+    if (frozen > 0) $('freeze-secs').textContent = String(Math.ceil(frozen));
   }
 
-  function showOverlay(title, body, buttons) {
-    overlayTitle.textContent = title;
-    overlayBody.replaceChildren(body);
-    overlayButtons.replaceChildren();
-    for (const [label, handler, secondary] of buttons) {
-      const button = el('button', secondary ? 'secondary' : '', label);
-      button.type = 'button';
-      button.addEventListener('click', handler);
-      overlayButtons.appendChild(button);
-    }
-    overlay.hidden = false;
-  }
-
-  function hideOverlay() {
-    overlay.hidden = true;
-  }
-
-  function drawOverlay() {
-    const state = game.state;
-    if (state.screen === SCREEN_TITLE) {
-      const body = el('div');
-      const intro = el('p');
-      intro.innerHTML = 'A word garden where <strong>letters grow, ripen and rot</strong>. Chain touching tiles into real words and harvest them before they wither — across 5 levels, from the Spring Bed to the Master Grove.';
-      body.appendChild(intro);
-      body.appendChild(howToPlayBody());
-      showOverlay('🌱 Letter Grove', body, [['Start harvesting', callbacks.onStart]]);
-    } else if (state.screen === SCREEN_PAUSED) {
-      const body = el('p', '', `Paused on level ${state.levelIndex + 1} — ${game.levelName()}. Score ${state.score} of ${state.target}.`);
-      showOverlay('Paused', body, [['Keep playing', callbacks.onResume], ['Restart', callbacks.onRestart, true]]);
-    } else if (state.screen === SCREEN_ROUND_END) {
-      const body = el('div');
-      body.appendChild(el('p', '', `Level ${state.levelIndex + 1} — ${game.levelName()} — complete! The next bed is harder: faster rot, rarer letters, a bigger target.`));
-      body.appendChild(statGrid([
-        [state.score, 'Total score'],
-        [state.found.length, 'Words harvested'],
-        [state.longest || '—', 'Longest word'],
-      ]));
-      showOverlay(`Level ${state.levelIndex + 1} complete!`, body, [[`Next: level ${state.levelIndex + 2}`, callbacks.onNextLevel]]);
-    } else if (state.screen === SCREEN_GAME_OVER) {
-      const body = el('div');
-      body.appendChild(el('p', '', `The clock ran out on level ${state.levelIndex + 1} — ${game.levelName()}. You needed ${state.target} points and reached ${state.score}.`));
-      body.appendChild(el('p', 'big-score', `${state.score} points`));
-      body.appendChild(statGrid([
-        [state.found.length, 'Words harvested'],
-        [state.longest || '—', 'Longest word'],
-        [state.best, 'Best score'],
-      ]));
-      showOverlay('Time’s up — the garden rests', body, [['Play again', callbacks.onRestart], ['How to play', callbacks.onHowTo, true]]);
-    } else if (state.screen === SCREEN_VICTORY) {
-      const body = el('div');
-      body.appendChild(el('p', '', 'You cleared all five beds — the Master Grove is yours. Every word you harvested is listed below.'));
-      body.appendChild(el('p', 'big-score', `${state.score} points`));
-      body.appendChild(statGrid([
-        [state.found.length, 'Words harvested'],
-        [state.longest || '—', 'Longest word'],
-        [state.best, 'Best score'],
-      ]));
-      const words = el('p', '', state.found.map((entry) => entry.word).join(' · '));
-      body.appendChild(words);
-      showOverlay('🏆 Master of the Grove!', body, [['Play again', callbacks.onRestart]]);
-    } else {
-      hideOverlay();
+  function renderTray() {
+    const word = game.selectionText();
+    $('tray-word').textContent = word === '' ? '—' : word;
+    $('btn-harvest').disabled = game.selection.length < 3 || game.screen !== 'playing';
+    $('btn-clear').disabled = game.selection.length === 0;
+    const fb = $('feedback');
+    fb.textContent = game.feedback;
+    fb.className = `feedback ${game.feedbackKind}`;
+    if (game.feedback !== lastFeedback) {
+      $('status').textContent = game.feedback;
+      lastFeedback = game.feedback;
     }
   }
 
-  function draw() {
-    const state = game.state;
-    // HUD
-    hud.level.textContent = `${state.levelIndex + 1} / ${LEVELS.length}`;
-    hud.score.textContent = String(state.score);
-    hud.target.textContent = String(state.target);
-    hud.streak.textContent = `×${game.streakMultiplier().toFixed(2).replace(/\.?0+$/, '')}`;
-    hud.blooms.textContent = `✿ ${state.blooms} / 3`;
-    hud.best.textContent = String(Math.max(state.best, state.score));
-    const level = LEVELS[state.levelIndex];
-    const fraction = Math.max(0, state.timeLeft / level.seconds);
-    hud.timerFill.style.width = `${(fraction * 100).toFixed(1)}%`;
-    hud.timerFill.classList.toggle('low', state.timeLeft <= 10);
-    hud.timerText.textContent = `${game.secondsLeft()}s`;
-
-    // Garden tiles
-    for (let index = 0; index < tileButtons.length; index += 1) {
-      const tile = game.board.tiles[index];
-      const button = tileButtons[index];
-      button.className = `tile ${tile.stage}${state.selection.includes(tile) ? ' selected' : ''}`;
-      button.disabled = state.screen !== SCREEN_PLAY;
-      const letter = tile.stage === 'weed' ? '✿' : tile.letter;
-      const points = tile.stage === 'weed' ? '' : String(letterPoints(tile.letter));
-      const label = `${letter}<span class="tile-points">${points}</span>`;
-      if (button.innerHTML !== label) button.innerHTML = label;
-      button.setAttribute('aria-label', tile.stage === 'weed'
-        ? `Weed at row ${tile.row + 1} column ${tile.col + 1} — harvest beside it to clear it`
-        : `Letter ${tile.letter}, ${tile.stage}, ${points} points, row ${tile.row + 1} column ${tile.col + 1}`);
+  function renderSide() {
+    for (const [kind, def] of Object.entries(POWERUPS)) {
+      const btn = document.querySelector(`[data-powerup="${kind}"]`);
+      if (!btn) continue;
+      btn.disabled = !game.canUsePowerup(kind);
+      btn.querySelector('.pu-cost').textContent = `${def.cost} blooms · have ${game.blooms}`;
     }
-
-    // Word tray + feedback
-    const word = game.currentWord();
-    currentWord.textContent = word === '' ? '—' : word;
-    wordPoints.textContent = word.length === 0
-      ? 'Pick letters to begin'
-      : word.length < 3
-        ? `${word.length} letter${word.length === 1 ? '' : 's'} — need at least 3`
-        : `Worth ${game.currentPoints()} points — press Enter to harvest`;
-    if (state.feedback !== lastFeedback) {
-      feedback.textContent = state.feedback;
-      feedback.className = state.feedbackKind === 'good' ? 'good' : state.feedbackKind === 'bad' ? 'bad' : '';
-      status.textContent = state.feedback;
-      lastFeedback = state.feedback;
+    const list = $('harvested-list');
+    list.innerHTML = '';
+    for (const entry of game.words.slice(-12)) {
+      const li = document.createElement('li');
+      li.textContent = entry.word.toUpperCase();
+      const pts = document.createElement('span');
+      pts.className = 'pts';
+      pts.textContent = `+${entry.points}`;
+      li.appendChild(pts);
+      list.appendChild(li);
     }
+    $('harvested-count').textContent = `${game.words.length} word${game.words.length === 1 ? '' : 's'}`;
+    $('harvested-empty').hidden = game.words.length > 0;
+    $('mini-words').textContent = String(game.words.length);
+    $('mini-longest').textContent = game.longestWord ? game.longestWord.toUpperCase() : '—';
+    $('mini-combo').textContent = `×${Math.max(game.stats.bestCombo, game.combo)}`;
+  }
 
-    // Harvested words
-    if (state.found.length !== lastFound) {
-      foundList.replaceChildren();
-      for (const entry of state.found) {
-        const item = el('li');
-        item.appendChild(document.createTextNode(`${entry.word} `));
-        item.appendChild(el('span', 'found-points', `+${entry.points}`));
-        foundList.appendChild(item);
+  function statsRows(pairs) {
+    const dl = document.createElement('dl');
+    dl.className = 'stats-grid';
+    for (const [label, value] of pairs) {
+      const div = document.createElement('div');
+      const dt = document.createElement('dt');
+      dt.textContent = label;
+      const dd = document.createElement('dd');
+      dd.textContent = value;
+      div.appendChild(dt);
+      div.appendChild(dd);
+      dl.appendChild(div);
+    }
+    return dl;
+  }
+
+  function fillStats(el, pairs) {
+    el.innerHTML = '';
+    el.appendChild(statsRows(pairs));
+  }
+
+  function renderOverlays() {
+    const map = {
+      title: 'ov-title',
+      paused: 'ov-pause',
+      roundEnd: 'ov-round',
+      gameOver: 'ov-over',
+      victory: 'ov-victory',
+      blitzEnd: 'ov-blitz',
+    };
+    const active = transient ?? map[game.screen] ?? null;
+    for (const id of Object.values(map).concat(['ov-achievements', 'ov-stats'])) {
+      $(id).hidden = id !== active;
+    }
+    if (game.screen === 'title') {
+      const bestClassic = Math.max(0, ...Object.values(game.stats.bestPerLevel));
+      $('title-best').textContent =
+        `Best Classic: ${bestClassic} points · Best Blitz: ${game.stats.bestBlitz} · ` +
+        `Words found: ${game.stats.wordsFound} · Levels cleared: ${game.stats.levelsCleared}`;
+    }
+    if (game.screen === 'roundEnd') {
+      $('round-heading').textContent = `Level ${game.level} complete — ${LEVELS[game.level - 1].name}`;
+      fillStats($('round-stats'), [
+        ['Score', String(game.score)],
+        ['Target', String(game.target)],
+        ['Words this run', String(game.words.length)],
+        ['Longest word', game.longestWord || '—'],
+        ['Best combo', `×${game.stats.bestCombo}`],
+        ['Next level', LEVELS[game.level] ? LEVELS[game.level].name : '—'],
+      ]);
+    }
+    if (game.screen === 'gameOver') {
+      fillStats($('over-stats'), [
+        ['Score', String(game.score)],
+        ['Target', String(game.target)],
+        ['Words this run', String(game.words.length)],
+        ['Longest word', game.longestWord || '—'],
+      ]);
+    }
+    if (game.screen === 'victory') {
+      fillStats($('victory-stats'), [
+        ['Final score', String(game.score)],
+        ['Words harvested', String(game.words.length)],
+        ['Longest word', game.longestWord || '—'],
+        ['Best combo', `×${game.stats.bestCombo}`],
+        ['Levels cleared (all time)', String(game.stats.levelsCleared)],
+        ['Words found (all time)', String(game.stats.wordsFound)],
+      ]);
+    }
+    if (game.screen === 'blitzEnd') {
+      fillStats($('blitz-stats'), [
+        ['Score', String(game.score)],
+        ['Best Blitz', String(game.stats.bestBlitz)],
+        ['Milestone reached', String(game.milestoneHit || '—')],
+        ['Words in 60s', String(game.words.length)],
+        ['Longest word', game.longestWord || '—'],
+        ['Best combo', `×${game.stats.bestCombo}`],
+      ]);
+    }
+    if (transient === 'ov-achievements') {
+      const list = $('ach-list');
+      list.innerHTML = '';
+      for (const ach of game.achievementList()) {
+        const li = document.createElement('li');
+        li.className = ach.unlocked ? '' : 'locked';
+        const mark = document.createElement('span');
+        mark.className = 'mark';
+        mark.textContent = ach.unlocked ? '✓' : '○';
+        mark.setAttribute('aria-hidden', 'true');
+        const body = document.createElement('span');
+        const name = document.createElement('span');
+        name.className = 'ach-name';
+        name.textContent = ach.name;
+        const text = document.createElement('span');
+        text.className = 'ach-text';
+        text.textContent = ` — ${ach.text}`;
+        body.appendChild(name);
+        body.appendChild(text);
+        li.appendChild(mark);
+        li.appendChild(body);
+        list.appendChild(li);
       }
-      foundEmpty.style.display = state.found.length === 0 ? '' : 'none';
-      lastFound = state.found.length;
     }
-
-    // Overlay only re-renders when the screen changes.
-    if (state.screen !== lastScreen) {
-      drawOverlay();
-      lastScreen = state.screen;
+    if (transient === 'ov-stats') {
+      const perLevel = Object.entries(game.stats.bestPerLevel)
+        .sort((a, b) => Number(a[0]) - Number(b[0]))
+        .map(([level, score]) => `L${level}: ${score}`)
+        .join(' · ') || '—';
+      fillStats($('stats-list'), [
+        ['Words found', String(game.stats.wordsFound)],
+        ['Longest word', game.stats.longestWord || '—'],
+        ['Best combo', `×${game.stats.bestCombo}`],
+        ['Blooms planted', String(game.stats.bloomsPlanted)],
+        ['Levels cleared', String(game.stats.levelsCleared)],
+        ['Best Blitz', String(game.stats.bestBlitz)],
+        ['Best per level', perLevel],
+        ['Daily Seeds played', String(Object.keys(game.stats.dailyPlayed).length)],
+      ]);
     }
   }
 
-  return { draw, showHowTo() {
-    const body = howToPlayBody();
-    showOverlay('How to play', body, [['Got it', () => {
-      hideOverlay();
-      lastScreen = '';
-      if (game.state.screen === SCREEN_TITLE) game.state.screen = SCREEN_TITLE;
-    }]]);
-  } };
+  function renderAll() {
+    renderBoard();
+    renderHud();
+    renderTimer();
+    renderTray();
+    renderSide();
+    renderOverlays();
+    lastVersion = game.version;
+  }
+
+  function frame() {
+    renderTimer();
+    if (game.version !== lastVersion) renderAll();
+    requestAnimationFrame(frame);
+  }
+
+  return {
+    buttons,
+    renderAll,
+    frame,
+    showTransient(id) {
+      transient = id;
+      renderOverlays();
+    },
+    clearTransient() {
+      transient = null;
+      renderOverlays();
+    },
+  };
 }
